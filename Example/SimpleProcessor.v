@@ -164,62 +164,66 @@ Section SimpleProcessor.
 
     Theorem implSpec: TraceInclusion impl spec.
     Proof.
-      apply StepInclusion with (rel := stateRel) (sameSends := isSameSends) (sameRecvs := isSameRecvs); intros.
-      - simplifyInit.
-      - repeat match goal with
-               | H: In _ _ |- _ => destruct H; try discriminate; subst
-               end.
-        + unfold implExec, mregs, implMl, getFinStruct, fieldK, fieldNameK in H0.
-          simpl in H0.
-          destruct H1.
-          invertSemAction; unfold readDiffTupleStr, implSt, specSt in *; simpl in *.
-          * useOld old2.
-          * useOld old2.
+      refine (@StepInclusion impl spec (fun a b => stateRel a b) _ isSameSends isSameRecvs _).
+      - (* initRel *)
+        intros init1 init1C init2 init2C.
+        simplifyInit.
+      - (* step *)
+        intros a1 old1 new1 puts gets inA semA old2 rel12.
+        destruct rel12.
+        simpl in inA.
+        destruct inA as [? | [? | []]]; subst.
+        + (* a1 = implExec *)
+          unfold implExec in semA.
+          invertSemAction;
+          try (useOld old2; fail).
+          (* Remaining: execution cases *)
+          all: try (useOld old2;
+                    try (rewrite instSameImpl0; reflexivity);
+                    fail).
+          (* execution case: instValid=true, instPc=pc *)
           * exists (specProc type).
-            exists ({|stateRegs :=
-                        (STRUCT_CONST { "pc" ::= evalExpr
-                                                   (nextPc ((stateRegs old2) @% "pc")
-                                                      (evalExpr (getInst ((stateRegs old2) @% "pc") InstMemInit))
-                                                      ((stateRegs old2) @% "dataMem"));
-                                        "instMem" ::= InstMemInit;
-                                        "dataMem" ::= evalExpr
-                                                        (execInst
-                                                           ((stateRegs old2) @% "pc")
-                                                           (evalExpr (getInst ((stateRegs old2) @% "pc") InstMemInit))
-                                                           (stateRegs old2) @% "dataMem")}):
-                        FuncState (map (fun x : string * Reg => (fst x, regKind (snd x))) (modRegs specDecl));
-                      stateMems := tt: FuncMemState (map (fun x : string * Mem => (fst x, memToMemU (snd x)))
-                                                       (modMems specDecl));
-                      stateRegUs := tt: FuncState (modRegUs specDecl);
-                      stateMemUs := tt: FuncMemState (modMemUs specDecl)|}).
-              destruct old1; simpl in *; repeat match goal with
-                                           | H: Prod _ _ |- _ => destruct H
-                                           end; simpl in *.
-              simpl in Heqt; subst.
-              specialize (instValidProp0 eq_refl).
-              rewrite Bool.negb_false_iff in Heqb; subst.
-              pose proof (isEq_BoolSpec Fst4 (Fst (stateRegs old2))) as sth; destruct sth; subst; auto;
-                try discriminate; subst.
-              split; [auto | split].
-            -- constructor; unfold readDiffTupleStr, implSt, specSt; simpl; subst; auto; intros; try discriminate.
-            -- repeat econstructor; unfold readDiffTupleStr, implSt, specSt; simpl; auto.
-               destruct old2; simpl in *; repeat match goal with
-                                            | H: Prod _ _ |- _ => destruct H
-                                            end; simpl in *.
+            eexists.
+            split. { simpl; left; reflexivity. }
+            split; cycle 1.
+            -- unfold specProc.
+               repeat econstructor; simpl; try reflexivity.
+               unfold readDiffTupleStr, specSt, implSt in *; simpl in *; subst.
+               rewrite pcSame0. reflexivity.
+            -- (* Normalize and specialize instValidProp *)
+               unfold readDiffTupleStr, specSt, implSt in instValidProp0.
+               simpl in instValidProp0.
+               simpl in Heqt.
+               specialize (instValidProp0 Heqt).
+               (* Extract equality from isEq *)
+               match type of Heqb with
+               | negb ?x = false =>
+                 assert (Hxt: x = true) by
+                   (destruct x; [reflexivity | simpl in Heqb; discriminate]);
+                 clear Heqb;
+                 match type of Hxt with
+                 | @isEq ?k ?a ?b = true =>
+                   destruct (@isEq_BoolSpec k a b) as [Hab|Hab];
+                   [| congruence]; clear Hxt
+                 end
+               end.
                subst.
-               repeat match goal with
-                      | H: unit |- _ => destruct H
-                      end.
-               simpl.
-               auto.
-          * useOld old2.
-        + unfold implFetch, mregs, implMl, getFinStruct, fieldK, fieldNameK in H0.
-          simpl in H0.
-          destruct H1.
-          invertSemAction.
-          destruct old1; simpl in *.
-          * useOld old2.
-          * useOld old2.
+               unfold readDiffTupleStr, specSt, implSt in
+                 pcSame0, instSameSpec0, instSameImpl0, dataSame0.
+               simpl in pcSame0, instSameSpec0, instSameImpl0, dataSame0.
+               constructor; unfold readDiffTupleStr, specSt, implSt;
+               try rewrite instValidProp0; try rewrite Hab;
+               simpl; try congruence;
+               try (intros; discriminate).
+               all: rewrite pcSame0, instSameSpec0, dataSame0; reflexivity.
+        + (* a1 = implFetch *)
+          unfold implFetch in semA.
+          invertSemAction;
+          try (useOld old2; fail).
+          all: useOld old2;
+               unfold specSt, implSt in *;
+               try (rewrite instSameImpl0; reflexivity);
+               fail.
     Qed.
   End Implementation.
 End SimpleProcessor.
